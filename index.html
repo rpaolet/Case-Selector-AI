@@ -1,0 +1,2438 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Studio Webcam, Dino-Lite, Training Bossoli &amp; Seriale Arduino</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/knn-classifier@1.2.4/dist/knn-classifier.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #0b0f17;
+            color: #f1f5f9;
+        }
+
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .mirrored {
+            transform: scaleX(-1);
+        }
+
+        .grid-overlay {
+            background-image:
+                linear-gradient(to right, rgba(255, 255, 255, 0.14) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+            background-size: 33.333% 33.333%;
+        }
+
+        .reticle-ring {
+            box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.42), inset 0 0 24px rgba(56, 189, 248, 0.25);
+        }
+
+        @keyframes pulse-ring {
+            0% { transform: scale(0.92); opacity: 0.9; }
+            70% { transform: scale(1.12); opacity: 0.25; }
+            100% { transform: scale(0.92); opacity: 0.9; }
+        }
+
+        .animate-pulse-ring {
+            animation: pulse-ring 2s infinite;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 9999px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(100, 116, 139, 0.55);
+            border-radius: 9999px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.8);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-sky-500 selection:text-white">
+
+    <!-- Toast di notifica -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Header superiore -->
+    <header class="border-b border-slate-800/90 bg-slate-950/90 backdrop-blur-md sticky top-0 z-30">
+        <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
+                        <span>Studio Webcam &amp; Bossoli</span>
+                        <span id="dinolite-header-badge" class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                            <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                            Dino-Lite: Auto
+                        </span>
+                    </h1>
+                    <p class="text-xs text-slate-400">Ispezione ottica, training fondelli bossoli e console seriale Arduino LCD 4x20</p>
+                </div>
+            </div>
+
+            <!-- Navigazione a Tab -->
+            <nav class="flex items-center bg-slate-900 p-1 rounded-xl border border-slate-800" aria-label="Sezioni principali">
+                <button id="tab-btn-main" type="button" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-sky-600 text-white shadow transition flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span>Selezione Bossoli (Main)</span>
+                </button>
+                <button id="tab-btn-training" type="button" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white hover:bg-slate-800/70 transition flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                    </svg>
+                    <span>Webcam + Training</span>
+                </button>
+            </nav>
+
+            <!-- Selezione dispositivo e risoluzione -->
+            <div class="flex flex-wrap items-center gap-2">
+                <select id="camera-select" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-sky-500 max-w-[220px]">
+                    <option value="">Rilevamento webcam...</option>
+                </select>
+                <select id="resolution-select" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-xl px-2.5 py-2 focus:outline-none focus:border-sky-500">
+                    <option value="1280x720">HD 720p</option>
+                    <option value="1920x1080" selected>Full HD 1080p</option>
+                    <option value="640x480">VGA 480p</option>
+                </select>
+                <button id="btn-refresh-devices" type="button" title="Aggiorna elenco webcam" class="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenuto principale -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 space-y-6">
+
+        <!-- Contenitore condiviso della webcam (spostato dinamicamente tra Main e Training senza interrompere lo stream) -->
+        <div id="shared-camera-anchor">
+            <div id="camera-module" class="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+                <!-- Viewport video -->
+                <div class="relative aspect-video bg-slate-950 flex items-center justify-center overflow-hidden select-none">
+                    <video id="webcam-video" autoplay playsinline muted class="w-full h-full object-contain mirrored"></video>
+                    <canvas id="capture-canvas" class="hidden"></canvas>
+                    <img id="review-image" alt="Anteprima scatto" class="hidden w-full h-full object-contain bg-slate-950">
+
+                    <!-- Griglia compositiva -->
+                    <div id="grid-overlay" class="hidden absolute inset-0 grid-overlay pointer-events-none"></div>
+
+                    <!-- Mirino circolare per fondelli -->
+                    <div id="reticle-overlay" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
+                        <div class="w-48 h-48 sm:w-64 sm:h-64 rounded-full border-2 border-sky-400/80 reticle-ring relative flex items-center justify-center">
+                            <div class="w-2 h-2 rounded-full bg-sky-400"></div>
+                            <span class="absolute -bottom-7 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-slate-950/85 text-sky-300 border border-sky-500/30">
+                                Centra fondello bossolo
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Marker del set individuato in tempo reale sul mirino -->
+                    <div id="live-set-marker" class="hidden absolute bottom-3 left-3 z-20 flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700/90 backdrop-blur-md shadow-lg">
+                        <span id="live-set-marker-dot" class="w-3 h-3 rounded-full bg-emerald-400 animate-pulse-ring shrink-0"></span>
+                        <div class="leading-tight">
+                            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Set Individuato</div>
+                            <div class="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
+                                <span id="live-set-marker-name">—</span>
+                                <span id="live-set-marker-conf" class="mono text-[11px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">0%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Countdown timer -->
+                    <div id="timer-countdown" class="hidden absolute inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center z-20">
+                        <span id="timer-countdown-value" class="text-7xl font-bold text-sky-400 mono">3</span>
+                    </div>
+
+                    <!-- Overlay errore / istruzioni avvio webcam -->
+                    <div id="camera-error-overlay" class="hidden absolute inset-0 bg-slate-950/95 p-6 flex flex-col items-center justify-center text-center z-30">
+                        <div class="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mb-3">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M4.93 19h14.14c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.2 16c-.77 1.33.19 3 1.73 3z" />
+                            </svg>
+                        </div>
+                        <h3 id="camera-error-title" class="text-base font-bold text-white mb-1">Webcam non disponibile</h3>
+                        <p id="camera-error-message" class="text-xs sm:text-sm text-slate-300 max-w-lg mb-4"></p>
+                        <div class="flex flex-wrap items-center justify-center gap-2.5">
+                            <button id="btn-retry-camera" type="button" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition">
+                                Riprova Avvio Webcam
+                            </button>
+                            <button id="btn-download-html-error" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">
+                                Scarica HTML per Chrome
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Controlli Live -->
+                <div id="live-controls" class="p-3.5 sm:p-4 bg-slate-900 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button id="btn-mirror" type="button" class="px-3 py-2 rounded-xl bg-sky-600/20 text-sky-300 border border-sky-500/40 text-xs font-semibold hover:bg-sky-600/30 transition">
+                            Specchio: ON
+                        </button>
+                        <button id="btn-grid" type="button" class="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 text-xs font-semibold hover:bg-slate-700 transition">
+                            Griglia: OFF
+                        </button>
+                        <button id="btn-reticle" type="button" class="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 text-xs font-semibold hover:bg-slate-700 transition">
+                            Mirino Fondello: OFF
+                        </button>
+                        <div class="flex items-center bg-slate-800 rounded-xl p-0.5 border border-slate-700">
+                            <button type="button" data-timer="0" class="timer-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 text-white">0s</button>
+                            <button type="button" data-timer="3" class="timer-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white">3s</button>
+                            <button type="button" data-timer="5" class="timer-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white">5s</button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button id="btn-ai-toggle" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition">
+                            AI Live: OFF
+                        </button>
+                        <button id="btn-shutter" type="button" class="px-5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-sky-500/25 transition flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-white"></span>
+                            <span>Scatta Foto</span>
+                        </button>
+                        <button id="btn-quick-send-arduino" type="button" class="px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-semibold transition">
+                            Invia a LCD
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Azione rapida visibile nella Tab Training -->
+                <div id="training-quick-capture-bar" class="hidden px-4 py-3 bg-indigo-950/40 border-t border-indigo-500/25 flex flex-wrap items-center justify-between gap-2">
+                    <div class="text-xs text-indigo-200">
+                        Set attivo per acquisizione rapida: <strong id="quick-target-set-label" class="text-white">—</strong>
+                    </div>
+                    <button id="btn-quick-add-sample" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow transition">
+                        + Scatta &amp; Aggiungi al Set Selezionato
+                    </button>
+                </div>
+
+                <!-- Controlli Revisione post-scatto -->
+                <div id="review-controls" class="hidden p-4 bg-slate-900 border-t border-slate-800 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span id="review-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">Scatto acquisito</span>
+                            <span class="text-xs text-slate-400">Filtro: <strong id="active-filter-name" class="text-slate-200">Naturale</strong></span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" data-filter="none" class="filter-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-sky-600 text-white">Naturale</button>
+                            <button type="button" data-filter="contrast(1.35) brightness(1.05)" class="filter-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Incisioni+</button>
+                            <button type="button" data-filter="grayscale(100%) contrast(1.45)" class="filter-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">B/N Metallo</button>
+                            <button type="button" data-filter="sepia(25%) contrast(1.2)" class="filter-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Ottone Caldo</button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <button id="btn-retake" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">
+                            Nuovo Scatto
+                        </button>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button id="btn-review-send-arduino" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
+                                Invia Esito ad Arduino LCD
+                            </button>
+                            <button id="btn-download-png" type="button" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition">
+                                Scarica PNG
+                            </button>
+                            <button id="btn-download-jpg" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">
+                                Scarica JPG
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pannello Gestione Luce Dino-Lite -->
+            <section id="dinolite-light-panel" class="mt-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                            <span>Gestione Luce Dino-Lite</span>
+                        </h2>
+                        <p id="dinolite-status-desc" class="text-xs text-slate-400 mt-0.5">
+                            Rilevamento automatico attivo + compensazione ottica per superfici metalliche (ottone, acciaio, alluminio).
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button id="btn-dinolite-force" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition">
+                            Forza Dino-Lite: AUTO
+                        </button>
+                        <button id="btn-dinolite-webhid" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-semibold transition">
+                            Connetti LED USB (WebHID)
+                        </button>
+                        <button id="btn-dinolite-led-toggle" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">
+                            LED: ON/OFF
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Controlli traccia video (UVC / getCapabilities) -->
+                <div id="uvc-track-controls" class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-400">UVC Brightness</span>
+                            <span id="uvc-brightness-val" class="mono text-slate-300">N/D</span>
+                        </div>
+                        <input id="uvc-brightness-range" type="range" disabled class="w-full accent-amber-400 disabled:opacity-40">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-400">UVC Exposure</span>
+                            <span id="uvc-exposure-val" class="mono text-slate-300">N/D</span>
+                        </div>
+                        <input id="uvc-exposure-range" type="range" disabled class="w-full accent-amber-400 disabled:opacity-40">
+                    </div>
+                    <div>
+                        <label for="uvc-wb-select" class="block text-xs text-slate-400 mb-1">White Balance Mode</label>
+                        <select id="uvc-wb-select" disabled class="w-full bg-slate-900 border border-slate-700 text-xs text-slate-200 rounded-lg px-2.5 py-1.5 disabled:opacity-40">
+                            <option value="">Non supportato</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Compensazione ottica live/scatto + preset metallici -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="bg-slate-950/50 p-3 rounded-xl border border-slate-800/70">
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-300 font-medium">Luminosità Ottica</span>
+                            <span id="opt-brightness-val" class="mono text-sky-400">100%</span>
+                        </div>
+                        <input id="opt-brightness-range" type="range" min="50" max="160" value="100" class="w-full accent-sky-500">
+                    </div>
+                    <div class="bg-slate-950/50 p-3 rounded-xl border border-slate-800/70">
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-300 font-medium">Contrasto Incisioni</span>
+                            <span id="opt-contrast-val" class="mono text-sky-400">100%</span>
+                        </div>
+                        <input id="opt-contrast-range" type="range" min="60" max="180" value="100" class="w-full accent-sky-500">
+                    </div>
+                    <div class="bg-slate-950/50 p-3 rounded-xl border border-slate-800/70">
+                        <div class="flex justify-between text-xs mb-1">
+                            <span class="text-slate-300 font-medium">Antiriflesso Metallo</span>
+                            <span id="opt-glare-val" class="mono text-sky-400">0%</span>
+                        </div>
+                        <input id="opt-glare-range" type="range" min="0" max="100" value="0" class="w-full accent-sky-500">
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" data-dino-preset="brass" class="dino-preset-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition">
+                            Preset Ottone
+                        </button>
+                        <button type="button" data-dino-preset="steel" class="dino-preset-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition">
+                            Preset Acciaio
+                        </button>
+                        <button type="button" data-dino-preset="low-glare" class="dino-preset-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 transition">
+                            Bassa Riflessione
+                        </button>
+                        <button id="btn-dino-reset" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                            Reset Ottica
+                        </button>
+                    </div>
+                    <button id="btn-dino-send-serial" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/40 transition">
+                        Invia LED|AUTO su Seriale
+                    </button>
+                </div>
+            </section>
+        </div>
+
+        <!-- ==================== TAB 1: SELEZIONE BOSSOLI (MAIN) ==================== -->
+        <div id="view-main" class="space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <!-- Colonna sinistra: Webcam + Luce Dino-Lite -->
+                <div id="main-camera-slot" class="lg:col-span-7"></div>
+
+                <!-- Colonna destra: Selezione & Esito Bossolo + Marker Set Individuato -->
+                <div class="lg:col-span-5 space-y-5">
+                    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <h2 class="text-base font-bold text-white">Selezione &amp; Esito Bossolo</h2>
+                                <p class="text-xs text-slate-400">Riconoscimento set fondello e selezione manuale/automatica</p>
+                            </div>
+                            <span id="ai-model-status" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                Caricamento AI...
+                            </span>
+                        </div>
+
+                        <!-- Card esito principale -->
+                        <div id="detection-result-card" class="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Set / Marca Rilevata</span>
+                                <span id="detected-confidence-badge" class="mono text-xs font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">0%</span>
+                            </div>
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <span id="detected-set-color-dot" class="w-3.5 h-3.5 rounded-full bg-slate-600 shrink-0"></span>
+                                    <span id="detected-label" class="text-lg font-bold text-white truncate">In attesa di analisi</span>
+                                </div>
+                                <button id="btn-toggle-custom-model" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold transition shrink-0">
+                                    Usa Modello (0 img)
+                                </button>
+                            </div>
+                            <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                                <div id="detected-confidence-bar" class="h-full bg-sky-500 transition-all duration-200" style="width: 0%"></div>
+                            </div>
+                        </div>
+
+                        <!-- Marker visivi di tutti i set di training -->
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-semibold text-slate-300">Marker Set Training (clicca per selezionare)</span>
+                                <span id="active-selected-set-pill" class="text-[11px] text-sky-400 font-medium">Set: Fiocchi</span>
+                            </div>
+                            <div id="set-markers-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto custom-scrollbar pr-1"></div>
+                        </div>
+
+                        <!-- Azioni rapide selezione bossolo -->
+                        <div class="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                            <button id="btn-go-training-tab" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">
+                                Gestisci Set &amp; Training →
+                            </button>
+                            <button id="btn-send-selected-arduino" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">
+                                Invia Selezione ad Arduino LCD
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- Galleria scatti sessione -->
+                    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-bold text-white">Galleria Sessione (<span id="gallery-count">0</span>)</h3>
+                            <button id="btn-clear-gallery" type="button" class="text-xs text-rose-400 hover:text-rose-300 font-medium">Svuota</button>
+                        </div>
+                        <div id="gallery-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-48 overflow-y-auto custom-scrollbar">
+                            <p id="gallery-empty" class="col-span-full text-xs text-slate-500 text-center py-6">Nessuno scatto in sessione.</p>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- Console Seriale Windows COM & Arduino LCD 4x20 -->
+            <section id="serial-console-section" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-white flex items-center gap-2">
+                            <span id="serial-status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                            <span>Console Seriale Arduino (LCD 4x20)</span>
+                        </h2>
+                        <p class="text-xs text-slate-400">Compatibile con porte Windows COM4 / COM5 (richiede Chrome/Edge su contesto sicuro o localhost)</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="serial-quick-port" class="bg-slate-950 border border-slate-700 text-slate-200 text-xs rounded-xl px-3 py-2">
+                            <option value="">Porta: Selezione browser</option>
+                            <option value="COM4">Suggerita: COM4</option>
+                            <option value="COM5">Suggerita: COM5</option>
+                        </select>
+                        <select id="serial-baudrate" class="bg-slate-950 border border-slate-700 text-slate-200 text-xs rounded-xl px-3 py-2">
+                            <option value="9600" selected>9600 baud</option>
+                            <option value="115200">115200 baud</option>
+                        </select>
+                        <button id="btn-serial-connect" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">
+                            Connetti Porta COM
+                        </button>
+                        <button id="btn-serial-disconnect" type="button" disabled class="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-400 border border-slate-700 text-xs font-semibold disabled:opacity-40 transition">
+                            Disconnetti
+                        </button>
+                        <button id="btn-open-sketch-modal" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/40 text-xs font-semibold transition">
+                            Sketch Arduino LCD 4x20
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Avviso contesto iframe / origine non sicura -->
+                <div id="serial-context-warning" class="hidden p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs space-y-2">
+                    <div class="font-semibold">Accesso al selettore COM bloccato dal contesto (iframe o origine non sicura).</div>
+                    <p class="text-amber-200/80">Apri la pagina in una nuova scheda oppure scarica il file HTML ed aprilo direttamente in Google Chrome.</p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a id="btn-serial-new-tab" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold hover:bg-amber-400 transition">
+                            Apri in nuova scheda
+                        </a>
+                        <button id="btn-serial-download-html" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-200 border border-amber-500/40 font-semibold transition">
+                            Scarica HTML per Chrome
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Anteprima LCD 4x20 + invio comandi -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                    <div class="lg:col-span-5 bg-sky-950/60 border-2 border-sky-700/60 rounded-xl p-3.5 mono text-xs text-sky-200 shadow-inner space-y-1">
+                        <div class="text-[10px] uppercase tracking-widest text-sky-400/80 mb-1.5">Anteprima LCD 20x4</div>
+                        <div id="lcd-line-0" class="truncate">BOSSOLO: IN ATTESA   </div>
+                        <div id="lcd-line-1" class="truncate">STATO: PRONTO       </div>
+                        <div id="lcd-line-2" class="truncate">CONF: --%           </div>
+                        <div id="lcd-line-3" class="truncate">COM: DISCONNESSA    </div>
+                    </div>
+
+                    <div class="lg:col-span-7 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                                <input id="serial-auto-send" type="checkbox" class="rounded accent-emerald-500">
+                                <span>Invio automatico su riconoscimento ad alta confidenza</span>
+                            </label>
+                            <button id="btn-serial-clear-log" type="button" class="text-xs text-slate-400 hover:text-white font-medium">
+                                Pulisci Log
+                            </button>
+                        </div>
+
+                        <div class="flex gap-2">
+                            <input id="serial-custom-input" type="text" placeholder="Scrivi comando seriale (es. STATUS, LED|ON, SET|Fiocchi)..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs mono text-slate-200 focus:outline-none focus:border-emerald-500">
+                            <button id="btn-serial-send-custom" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition">
+                                Invia
+                            </button>
+                        </div>
+
+                        <div id="serial-log" class="h-36 overflow-y-auto custom-scrollbar bg-slate-950 border border-slate-800 rounded-xl p-3 mono text-xs text-slate-300 space-y-1">
+                            <div class="text-slate-500">[Sistema] Console seriale pronta. Seleziona COM4 o COM5 e clicca Connetti Porta COM.</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- ==================== TAB 2: WEBCAM + TRAINING ==================== -->
+        <div id="view-training" class="hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <!-- Colonna sinistra: Webcam condivisa -->
+                <div id="training-camera-slot" class="lg:col-span-6"></div>
+
+                <!-- Colonna destra: Pannello Training Fondelli -->
+                <section class="lg:col-span-6 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-5 shadow-xl">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
+                        <div>
+                            <h2 class="text-base font-bold text-white">Training Fondelli Bossoli</h2>
+                            <p class="text-xs text-slate-400">Crea set per marca, aggiungi immagini da webcam/file, genera rotazioni e salva/recupera dataset JSON</p>
+                        </div>
+                        <button id="btn-training-toggle-model" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold transition">
+                            Usa Modello Addestrato (0 img)
+                        </button>
+                    </div>
+
+                    <!-- Creazione nuovo set + preset esempio -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input id="new-set-name-input" type="text" placeholder="Nome nuovo set (es. Cheddite, Baschieri)..." class="flex-1 min-w-[180px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+                        <button id="btn-create-set" type="button" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition">
+                            + Crea Set
+                        </button>
+                        <button id="btn-load-sample-sets" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition">
+                            Set Esempio
+                        </button>
+                    </div>
+
+                    <!-- Rotazioni automatiche + Salva / Recupera Dataset JSON -->
+                    <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <label for="rotation-preset-select" class="text-xs font-semibold text-slate-300">Angoli rotazione:</label>
+                                <select id="rotation-preset-select" class="bg-slate-900 border border-slate-700 text-xs text-slate-200 rounded-lg px-2.5 py-1.5">
+                                    <option value="step45">Ogni 45° (7 varianti/img)</option>
+                                    <option value="step30">Ogni 30° (11 varianti/img)</option>
+                                    <option value="q90">90° / 180° / 270° (3 varianti/img)</option>
+                                    <option value="tilt15">±15° / ±25° (4 varianti/img)</option>
+                                </select>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button id="btn-export-dataset" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-xs font-semibold transition">
+                                    Salva Dataset (JSON)
+                                </button>
+                                <button id="btn-import-dataset" type="button" class="px-3 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 text-amber-300 border border-amber-500/40 text-xs font-semibold transition">
+                                    Recupera Dataset (JSON)
+                                </button>
+                                <input id="dataset-file-input" type="file" accept="application/json,.json" class="hidden">
+                            </div>
+                        </div>
+                        <p class="text-[11px] text-slate-400">
+                            Le immagini caricate da file esterno o recuperate da JSON vengono normalizzate automaticamente tramite canvas per prevenire file corrotti.
+                        </p>
+                    </div>
+
+                    <!-- Elenco set di training -->
+                    <div id="training-sets-container" class="space-y-3 max-h-[680px] overflow-y-auto custom-scrollbar pr-1"></div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal Sketch Arduino LCD 4x20 -->
+    <div id="sketch-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-white">Sketch Arduino UNO / Mega — LCD 20x4 (I2C 0x27)</h3>
+                <button id="btn-close-sketch-modal" type="button" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-1">✕</button>
+            </div>
+            <pre id="arduino-sketch-code" class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 mono text-xs text-emerald-300 overflow-x-auto max-h-80 custom-scrollbar"></pre>
+            <div class="flex justify-end gap-2">
+                <button id="btn-copy-sketch" type="button" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition">
+                    Copia Codice Sketch
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // STATO APPLICAZIONE E CONFIGURAZIONE
+        // =========================================================================
+        const SET_PALETTE = [
+            '#38bdf8', '#34d399', '#fbbf24', '#f472b6',
+            '#a78bfa', '#fb7185', '#2dd4bf', '#60a5fa'
+        ];
+
+        const ARDUINO_LCD_SKETCH = `#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+// Indirizzo comune LCD 20x4 I2C: 0x27 (oppure 0x3F)
+LiquidCrystal_I2C lcd(0x27, 20, 4);
+
+String lineBuffer = "";
+
+void printPadded(uint8_t row, const String &text) {
+  lcd.setCursor(0, row);
+  String out = text.substring(0, 20);
+  while (out.length() < 20) out += ' ';
+  lcd.print(out);
+}
+
+void setup() {
+  Serial.begin(9600);
+  lcd.init();
+  lcd.backlight();
+  printPadded(0, "STUDIO BOSSOLI READY");
+  printPadded(1, "IN ATTESA DATI...  ");
+  printPadded(2, "CONF: --%           ");
+  printPadded(3, "COM OK @ 9600       ");
+}
+
+void handleCommand(const String &cmd) {
+  // Formato atteso: BOSSOLO|<NomeSet>|<ConfPercent>
+  if (cmd.startsWith("BOSSOLO|")) {
+    int p1 = cmd.indexOf('|');
+    int p2 = cmd.indexOf('|', p1 + 1);
+    String nome = (p2 > p1) ? cmd.substring(p1 + 1, p2) : cmd.substring(p1 + 1);
+    String conf = (p2 > p1) ? cmd.substring(p2 + 1) : "--";
+    printPadded(0, "SET: " + nome);
+    printPadded(1, "STATO: RILEVATO     ");
+    printPadded(2, "CONFIDENZA: " + conf + "%");
+    printPadded(3, "INVIATO DA WEBAPP   ");
+    Serial.print("ACK: ");
+    Serial.println(nome);
+  } else if (cmd.startsWith("LED|")) {
+    String mode = cmd.substring(4);
+    printPadded(3, "LUCE LED: " + mode);
+    Serial.print("LED_ACK: ");
+    Serial.println(mode);
+  } else {
+    printPadded(1, cmd);
+    Serial.print("ECHO: ");
+    Serial.println(cmd);
+  }
+}
+
+void loop() {
+  while (Serial.available() > 0) {
+    char c = (char)Serial.read();
+    if (c == '\\n') {
+      lineBuffer.trim();
+      if (lineBuffer.length() > 0) {
+        handleCommand(lineBuffer);
+        lineBuffer = "";
+      }
+    } else if (c != '\\r') {
+      lineBuffer += c;
+    }
+  }
+}`;
+
+        const state = {
+            activeTab: 'main',
+            stream: null,
+            devices: [],
+            selectedDeviceId: '',
+            isMirrored: true,
+            showGrid: false,
+            showReticle: false,
+            timerSeconds: 0,
+            isCountingDown: false,
+            isReviewing: false,
+            activeFilter: 'none',
+            lastCapturedDataUrl: null,
+            gallery: [],
+
+            // Dino-Lite & Ottica
+            dinoForceMode: 'auto', // 'auto' | 'on' | 'off'
+            dinoDetected: false,
+            dinoHidDevice: null,
+            dinoLedOn: true,
+            optBrightness: 100,
+            optContrast: 100,
+            optGlare: 0,
+
+            // AI & Training Fondelli
+            mobilenetModel: null,
+            knnClassifier: null,
+            aiLoading: true,
+            aiReady: false,
+            liveAiEnabled: false,
+            liveAiLoopId: null,
+            useCustomModel: false,
+            selectedSetId: null,
+            lastDetectedSetId: null,
+            lastDetectedLabel: 'In attesa di analisi',
+            lastDetectedConfidence: 0,
+            trainingSets: [
+                { id: 'set-fiocchi', name: 'Fiocchi', color: SET_PALETTE[0], samples: [] },
+                { id: 'set-nobel', name: 'Nobel Sport', color: SET_PALETTE[1], samples: [] },
+                { id: 'set-bp', name: 'B&P', color: SET_PALETTE[2], samples: [] }
+            ],
+
+            // Seriale Arduino
+            serialPort: null,
+            serialWriter: null,
+            serialReader: null,
+            serialKeepReading: false,
+            serialConnected: false,
+            lastAutoSentLabel: '',
+            lastAutoSentTime: 0
+        };
+
+        // =========================================================================
+        // RIFERIMENTI DOM
+        // =========================================================================
+        const dom = {
+            toastContainer: document.getElementById('toast-container'),
+            dinoHeaderBadge: document.getElementById('dinolite-header-badge'),
+
+            tabBtnMain: document.getElementById('tab-btn-main'),
+            tabBtnTraining: document.getElementById('tab-btn-training'),
+            viewMain: document.getElementById('view-main'),
+            viewTraining: document.getElementById('view-training'),
+
+            sharedCameraAnchor: document.getElementById('shared-camera-anchor'),
+            cameraModule: document.getElementById('camera-module'),
+            mainCameraSlot: document.getElementById('main-camera-slot'),
+            trainingCameraSlot: document.getElementById('training-camera-slot'),
+            trainingQuickCaptureBar: document.getElementById('training-quick-capture-bar'),
+            quickTargetSetLabel: document.getElementById('quick-target-set-label'),
+            btnQuickAddSample: document.getElementById('btn-quick-add-sample'),
+
+            cameraSelect: document.getElementById('camera-select'),
+            resolutionSelect: document.getElementById('resolution-select'),
+            btnRefreshDevices: document.getElementById('btn-refresh-devices'),
+
+            video: document.getElementById('webcam-video'),
+            captureCanvas: document.getElementById('capture-canvas'),
+            reviewImage: document.getElementById('review-image'),
+            gridOverlay: document.getElementById('grid-overlay'),
+            reticleOverlay: document.getElementById('reticle-overlay'),
+
+            liveSetMarker: document.getElementById('live-set-marker'),
+            liveSetMarkerDot: document.getElementById('live-set-marker-dot'),
+            liveSetMarkerName: document.getElementById('live-set-marker-name'),
+            liveSetMarkerConf: document.getElementById('live-set-marker-conf'),
+
+            timerCountdown: document.getElementById('timer-countdown'),
+            timerCountdownValue: document.getElementById('timer-countdown-value'),
+
+            cameraErrorOverlay: document.getElementById('camera-error-overlay'),
+            cameraErrorTitle: document.getElementById('camera-error-title'),
+            cameraErrorMessage: document.getElementById('camera-error-message'),
+            btnRetryCamera: document.getElementById('btn-retry-camera'),
+            btnDownloadHtmlError: document.getElementById('btn-download-html-error'),
+
+            liveControls: document.getElementById('live-controls'),
+            btnMirror: document.getElementById('btn-mirror'),
+            btnGrid: document.getElementById('btn-grid'),
+            btnReticle: document.getElementById('btn-reticle'),
+            btnAiToggle: document.getElementById('btn-ai-toggle'),
+            btnShutter: document.getElementById('btn-shutter'),
+            btnQuickSendArduino: document.getElementById('btn-quick-send-arduino'),
+
+            reviewControls: document.getElementById('review-controls'),
+            reviewBadge: document.getElementById('review-badge'),
+            activeFilterName: document.getElementById('active-filter-name'),
+            btnRetake: document.getElementById('btn-retake'),
+            btnReviewSendArduino: document.getElementById('btn-review-send-arduino'),
+            btnDownloadPng: document.getElementById('btn-download-png'),
+            btnDownloadJpg: document.getElementById('btn-download-jpg'),
+
+            // Dino-Lite
+            dinoStatusDesc: document.getElementById('dinolite-status-desc'),
+            btnDinoForce: document.getElementById('btn-dinolite-force'),
+            btnDinoWebHid: document.getElementById('btn-dinolite-webhid'),
+            btnDinoLedToggle: document.getElementById('btn-dinolite-led-toggle'),
+            uvcBrightnessRange: document.getElementById('uvc-brightness-range'),
+            uvcBrightnessVal: document.getElementById('uvc-brightness-val'),
+            uvcExposureRange: document.getElementById('uvc-exposure-range'),
+            uvcExposureVal: document.getElementById('uvc-exposure-val'),
+            uvcWbSelect: document.getElementById('uvc-wb-select'),
+            optBrightnessRange: document.getElementById('opt-brightness-range'),
+            optBrightnessVal: document.getElementById('opt-brightness-val'),
+            optContrastRange: document.getElementById('opt-contrast-range'),
+            optContrastVal: document.getElementById('opt-contrast-val'),
+            optGlareRange: document.getElementById('opt-glare-range'),
+            optGlareVal: document.getElementById('opt-glare-val'),
+            btnDinoReset: document.getElementById('btn-dino-reset'),
+            btnDinoSendSerial: document.getElementById('btn-dino-send-serial'),
+
+            // Esito & Marker Main
+            aiModelStatus: document.getElementById('ai-model-status'),
+            detectedSetColorDot: document.getElementById('detected-set-color-dot'),
+            detectedLabel: document.getElementById('detected-label'),
+            detectedConfidenceBadge: document.getElementById('detected-confidence-badge'),
+            detectedConfidenceBar: document.getElementById('detected-confidence-bar'),
+            btnToggleCustomModel: document.getElementById('btn-toggle-custom-model'),
+            setMarkersList: document.getElementById('set-markers-list'),
+            activeSelectedSetPill: document.getElementById('active-selected-set-pill'),
+            btnGoTrainingTab: document.getElementById('btn-go-training-tab'),
+            btnSendSelectedArduino: document.getElementById('btn-send-selected-arduino'),
+
+            // Galleria
+            galleryCount: document.getElementById('gallery-count'),
+            galleryGrid: document.getElementById('gallery-grid'),
+            galleryEmpty: document.getElementById('gallery-empty'),
+            btnClearGallery: document.getElementById('btn-clear-gallery'),
+
+            // Training
+            btnTrainingToggleModel: document.getElementById('btn-training-toggle-model'),
+            newSetNameInput: document.getElementById('new-set-name-input'),
+            btnCreateSet: document.getElementById('btn-create-set'),
+            btnLoadSampleSets: document.getElementById('btn-load-sample-sets'),
+            rotationPresetSelect: document.getElementById('rotation-preset-select'),
+            btnExportDataset: document.getElementById('btn-export-dataset'),
+            btnImportDataset: document.getElementById('btn-import-dataset'),
+            datasetFileInput: document.getElementById('dataset-file-input'),
+            trainingSetsContainer: document.getElementById('training-sets-container'),
+
+            // Seriale Arduino
+            serialStatusDot: document.getElementById('serial-status-dot'),
+            serialQuickPort: document.getElementById('serial-quick-port'),
+            serialBaudrate: document.getElementById('serial-baudrate'),
+            btnSerialConnect: document.getElementById('btn-serial-connect'),
+            btnSerialDisconnect: document.getElementById('btn-serial-disconnect'),
+            btnOpenSketchModal: document.getElementById('btn-open-sketch-modal'),
+            serialContextWarning: document.getElementById('serial-context-warning'),
+            btnSerialNewTab: document.getElementById('btn-serial-new-tab'),
+            btnSerialDownloadHtml: document.getElementById('btn-serial-download-html'),
+            lcdLine0: document.getElementById('lcd-line-0'),
+            lcdLine1: document.getElementById('lcd-line-1'),
+            lcdLine2: document.getElementById('lcd-line-2'),
+            lcdLine3: document.getElementById('lcd-line-3'),
+            serialAutoSend: document.getElementById('serial-auto-send'),
+            btnSerialClearLog: document.getElementById('btn-serial-clear-log'),
+            serialCustomInput: document.getElementById('serial-custom-input'),
+            btnSerialSendCustom: document.getElementById('btn-serial-send-custom'),
+            serialLog: document.getElementById('serial-log'),
+
+            // Modal Sketch
+            sketchModal: document.getElementById('sketch-modal'),
+            btnCloseSketchModal: document.getElementById('btn-close-sketch-modal'),
+            arduinoSketchCode: document.getElementById('arduino-sketch-code'),
+            btnCopySketch: document.getElementById('btn-copy-sketch')
+        };
+
+        // =========================================================================
+        // UTILITÀ GENERALI & NOTIFICHE
+        // =========================================================================
+        function showToast(message, type = 'info') {
+            const colors = {
+                info: 'bg-slate-800 border-slate-700 text-slate-100',
+                success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+                warning: 'bg-amber-950/95 border-amber-500/50 text-amber-200',
+                error: 'bg-rose-950/95 border-rose-500/50 text-rose-200'
+            };
+            const el = document.createElement('div');
+            el.className = `px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl transition-all duration-200 ${colors[type] || colors.info}`;
+            el.textContent = message;
+            dom.toastContainer.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 220);
+            }, 3400);
+        }
+
+        function downloadStandaloneHtml() {
+            try {
+                const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+                const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'webcam_studio.html';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                showToast('File webcam_studio.html scaricato. Aprilo con Google Chrome.', 'success');
+            } catch (err) {
+                showToast('Impossibile esportare il file HTML: ' + err.message, 'error');
+            }
+        }
+
+        function computeCombinedCssFilter() {
+            const b = dom.optBrightnessRange ? Number(dom.optBrightnessRange.value) / 100 : 1;
+            const c = dom.optContrastRange ? Number(dom.optContrastRange.value) / 100 : 1;
+            const g = dom.optGlareRange ? Number(dom.optGlareRange.value) : 0;
+
+            // Antiriflesso metallo: leggera riduzione luminosità di picco + aumento contrasto locale
+            const glareBrightness = 1 - (g * 0.0022);
+            const glareContrast = 1 + (g * 0.0045);
+            const parts = [
+                `brightness(${(b * glareBrightness).toFixed(3)})`,
+                `contrast(${(c * glareContrast).toFixed(3)})`
+            ];
+            if (g > 35) {
+                parts.push(`saturate(${(1 - (g - 35) * 0.008).toFixed(2)})`);
+            }
+            return parts.join(' ');
+        }
+
+        function applyLiveOpticalEffects() {
+            const opticalFilter = computeCombinedCssFilter();
+            dom.video.style.filter = opticalFilter;
+            if (dom.optBrightnessVal) dom.optBrightnessVal.textContent = `${dom.optBrightnessRange.value}%`;
+            if (dom.optContrastVal) dom.optContrastVal.textContent = `${dom.optContrastRange.value}%`;
+            if (dom.optGlareVal) dom.optGlareVal.textContent = `${dom.optGlareRange.value}%`;
+        }
+
+        /**
+         * Normalizza un DataURL immagine tramite canvas HTML5 per ripulire file esterni
+         * potenzialmente corrotti o con intestazioni non standard.
+         */
+        function normalizeImageDataUrl(dataUrl, maxDim = 640) {
+            return new Promise((resolve, reject) => {
+                if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+                    reject(new Error('Formato immagine non valido'));
+                    return;
+                }
+                const img = new Image();
+                img.onload = () => {
+                    try {
+                        const w = img.naturalWidth || img.width;
+                        const h = img.naturalHeight || img.height;
+                        if (!w || !h) {
+                            reject(new Error('Dimensioni immagine non valide'));
+                            return;
+                        }
+                        const scale = Math.min(1, maxDim / Math.max(w, h));
+                        const targetW = Math.max(1, Math.round(w * scale));
+                        const targetH = Math.max(1, Math.round(h * scale));
+
+                        const canvas = document.createElement('canvas');
+                        canvas.width = targetW;
+                        canvas.height = targetH;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, targetW, targetH);
+                        const cleaned = canvas.toDataURL('image/jpeg', 0.9);
+                        resolve(cleaned);
+                    } catch (err) {
+                        reject(err);
+                    }
+                };
+                img.onerror = () => reject(new Error('Impossibile decodificare il file immagine'));
+                img.src = dataUrl;
+            });
+        }
+
+        // =========================================================================
+        // NAVIGAZIONE A TAB E POSIZIONAMENTO WEBCAM CONDIVISA
+        // =========================================================================
+        function switchTab(tabName) {
+            state.activeTab = tabName;
+            const isMain = tabName === 'main';
+
+            dom.viewMain.classList.toggle('hidden', !isMain);
+            dom.viewTraining.classList.toggle('hidden', isMain);
+
+            dom.tabBtnMain.className = isMain
+                ? 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-sky-600 text-white shadow transition flex items-center gap-2'
+                : 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white hover:bg-slate-800/70 transition flex items-center gap-2';
+
+            dom.tabBtnTraining.className = !isMain
+                ? 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white shadow transition flex items-center gap-2'
+                : 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white hover:bg-slate-800/70 transition flex items-center gap-2';
+
+            dom.trainingQuickCaptureBar.classList.toggle('hidden', isMain);
+
+            if (isMain) {
+                dom.mainCameraSlot.appendChild(dom.cameraModule);
+            } else {
+                dom.trainingCameraSlot.appendChild(dom.cameraModule);
+            }
+            updateQuickTargetLabel();
+        }
+
+        // =========================================================================
+        // WEBCAM, FALLBACK VINCOLI E RILEVAMENTO DINO-LITE
+        // =========================================================================
+        function detectDinoLiteDevice(label = '') {
+            if (state.dinoForceMode === 'on') return true;
+            if (state.dinoForceMode === 'off') return false;
+            return /dino-?lite|anmo|dinocapture|microscope/i.test(label);
+        }
+
+        function updateDinoLiteUI() {
+            const currentDev = state.devices.find(d => d.deviceId === state.selectedDeviceId);
+            const label = currentDev ? currentDev.label : '';
+            state.dinoDetected = detectDinoLiteDevice(label);
+
+            dom.btnDinoForce.textContent = `Forza Dino-Lite: ${state.dinoForceMode.toUpperCase()}`;
+            dom.dinoHeaderBadge.classList.remove('hidden');
+
+            if (state.dinoDetected) {
+                dom.dinoHeaderBadge.className = 'inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40';
+                dom.dinoHeaderBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>Dino-Lite Attivo';
+                dom.dinoStatusDesc.textContent = label
+                    ? `Dispositivo rilevato: ${label}. Usa WebHID o compensazione ottica per superfici metalliche.`
+                    : 'Modalità Dino-Lite attiva. Usa WebHID o compensazione ottica per superfici metalliche.';
+            } else {
+                dom.dinoHeaderBadge.className = 'hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700';
+                dom.dinoHeaderBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>Dino-Lite: Auto';
+                dom.dinoStatusDesc.textContent = 'Rilevamento automatico attivo + compensazione ottica per superfici metalliche (ottone, acciaio, alluminio).';
+            }
+        }
+
+        function syncTrackCapabilities() {
+            const track = state.stream ? state.stream.getVideoTracks()[0] : null;
+            dom.uvcBrightnessRange.disabled = true;
+            dom.uvcExposureRange.disabled = true;
+            dom.uvcWbSelect.disabled = true;
+            dom.uvcBrightnessVal.textContent = 'N/D';
+            dom.uvcExposureVal.textContent = 'N/D';
+            dom.uvcWbSelect.innerHTML = '<option value="">Non supportato</option>';
+
+            if (!track || typeof track.getCapabilities !== 'function') return;
+
+            try {
+                const caps = track.getCapabilities();
+                const settings = typeof track.getSettings === 'function' ? track.getSettings() : {};
+
+                if (caps.brightness) {
+                    dom.uvcBrightnessRange.disabled = false;
+                    dom.uvcBrightnessRange.min = caps.brightness.min ?? 0;
+                    dom.uvcBrightnessRange.max = caps.brightness.max ?? 255;
+                    dom.uvcBrightnessRange.step = caps.brightness.step ?? 1;
+                    const val = settings.brightness ?? caps.brightness.min ?? 0;
+                    dom.uvcBrightnessRange.value = val;
+                    dom.uvcBrightnessVal.textContent = String(val);
+                }
+
+                if (caps.exposureCompensation) {
+                    dom.uvcExposureRange.disabled = false;
+                    dom.uvcExposureRange.min = caps.exposureCompensation.min ?? -10;
+                    dom.uvcExposureRange.max = caps.exposureCompensation.max ?? 10;
+                    dom.uvcExposureRange.step = caps.exposureCompensation.step ?? 1;
+                    const val = settings.exposureCompensation ?? 0;
+                    dom.uvcExposureRange.value = val;
+                    dom.uvcExposureVal.textContent = String(val);
+                }
+
+                if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.length > 0) {
+                    dom.uvcWbSelect.disabled = false;
+                    dom.uvcWbSelect.innerHTML = caps.whiteBalanceMode
+                        .map(mode => `<option value="${mode}" ${settings.whiteBalanceMode === mode ? 'selected' : ''}>${mode}</option>`)
+                        .join('');
+                }
+            } catch (err) {
+                console.warn('Lettura capabilities traccia non disponibile:', err);
+            }
+        }
+
+        async function refreshCameraDevices() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+            try {
+                const all = await navigator.mediaDevices.enumerateDevices();
+                state.devices = all.filter(d => d.kind === 'videoinput');
+                const prevId = state.selectedDeviceId;
+                dom.cameraSelect.innerHTML = '';
+
+                if (state.devices.length === 0) {
+                    dom.cameraSelect.innerHTML = '<option value="">Nessuna webcam trovata</option>';
+                    return;
+                }
+
+                state.devices.forEach((dev, idx) => {
+                    const opt = document.createElement('option');
+                    opt.value = dev.deviceId;
+                    opt.textContent = dev.label || `Webcam #${idx + 1}`;
+                    dom.cameraSelect.appendChild(opt);
+                });
+
+                if (prevId && state.devices.some(d => d.deviceId === prevId)) {
+                    dom.cameraSelect.value = prevId;
+                } else {
+                    state.selectedDeviceId = state.devices[0].deviceId;
+                    dom.cameraSelect.value = state.selectedDeviceId;
+                }
+                updateDinoLiteUI();
+            } catch (err) {
+                console.warn('Errore enumerazione dispositivi:', err);
+            }
+        }
+
+        function showCameraError(title, message) {
+            dom.cameraErrorTitle.textContent = title;
+            dom.cameraErrorMessage.textContent = message;
+            dom.cameraErrorOverlay.classList.remove('hidden');
+        }
+
+        function hideCameraError() {
+            dom.cameraErrorOverlay.classList.add('hidden');
+        }
+
+        async function startCamera(preferredDeviceId = '') {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showCameraError(
+                    'API Webcam non disponibile',
+                    'Il browser o il contesto corrente non espone getUserMedia. Apri il file HTML direttamente in Google Chrome oppure su localhost.'
+                );
+                return;
+            }
+
+            if (state.stream) {
+                state.stream.getTracks().forEach(t => t.stop());
+                state.stream = null;
+            }
+
+            const [wStr, hStr] = (dom.resolutionSelect.value || '1280x720').split('x');
+            const width = Number(wStr) || 1280;
+            const height = Number(hStr) || 720;
+
+            const candidateConstraints = [];
+            if (preferredDeviceId) {
+                candidateConstraints.push({
+                    video: { deviceId: { exact: preferredDeviceId }, width: { ideal: width }, height: { ideal: height } },
+                    audio: false
+                });
+                candidateConstraints.push({
+                    video: { deviceId: { ideal: preferredDeviceId } },
+                    audio: false
+                });
+            } else {
+                candidateConstraints.push({
+                    video: { width: { ideal: width }, height: { ideal: height } },
+                    audio: false
+                });
+            }
+            candidateConstraints.push({ video: true, audio: false });
+
+            let lastError = null;
+            for (const constraints of candidateConstraints) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                    state.stream = stream;
+                    dom.video.srcObject = stream;
+                    await dom.video.play();
+
+                    const track = stream.getVideoTracks()[0];
+                    const settings = track && typeof track.getSettings === 'function' ? track.getSettings() : {};
+                    if (settings.deviceId) {
+                        state.selectedDeviceId = settings.deviceId;
+                    }
+
+                    hideCameraError();
+                    syncTrackCapabilities();
+                    await refreshCameraDevices();
+                    if (state.selectedDeviceId) {
+                        dom.cameraSelect.value = state.selectedDeviceId;
+                    }
+                    updateDinoLiteUI();
+                    applyLiveOpticalEffects();
+                    return;
+                } catch (err) {
+                    lastError = err;
+                }
+            }
+
+            const errName = lastError && lastError.name ? lastError.name : 'Errore';
+            let friendlyMsg = 'Impossibile accedere alla webcam. Verifica i permessi del browser e che nessun altro programma stia usando la camera.';
+            if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+                friendlyMsg = 'Permesso webcam negato. Clicca sull’icona dei permessi nella barra di Chrome, consenti la Fotocamera e ricarica.';
+            } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+                friendlyMsg = 'Nessuna webcam o Dino-Lite rilevata dal sistema.';
+            } else if (errName === 'NotReadableError' || errName === 'TrackStartError') {
+                friendlyMsg = 'La webcam è già in uso da un’altra applicazione (es. DinoCapture, Zoom, Teams). Chiudi l’altra app e riprova.';
+            }
+            showCameraError(`Avvio Webcam Fallito (${errName})`, friendlyMsg);
+        }
+
+        // =========================================================================
+        // CONTROLLI DINO-LITE WEBHID (TENTATIVO DIRETTO LED)
+        // =========================================================================
+        async function connectDinoHid() {
+            if (!navigator.hid || !navigator.hid.requestDevice) {
+                showToast('WebHID non supportato in questo browser o contesto.', 'warning');
+                return;
+            }
+            try {
+                // Vendor ID ANMO / Dino-Lite tipico: 0xA168 (fallback generico se l'utente seleziona manualmente)
+                const devices = await navigator.hid.requestDevice({
+                    filters: [{ vendorId: 0xA168 }]
+                }).catch(() => navigator.hid.requestDevice({ filters: [] }));
+
+                if (!devices || devices.length === 0) {
+                    showToast('Nessun dispositivo HID selezionato.', 'info');
+                    return;
+                }
+                const dev = devices[0];
+                if (!dev.opened) {
+                    await dev.open();
+                }
+                state.dinoHidDevice = dev;
+                showToast(`Connesso a HID: ${dev.productName || 'Dispositivo USB'}`, 'success');
+            } catch (err) {
+                showToast(`Connessione WebHID non riuscita: ${err.message}`, 'warning');
+            }
+        }
+
+        async function toggleDinoLedHid() {
+            state.dinoLedOn = !state.dinoLedOn;
+            dom.btnDinoLedToggle.textContent = `LED: ${state.dinoLedOn ? 'ON' : 'OFF'}`;
+
+            if (state.dinoHidDevice && state.dinoHidDevice.opened) {
+                try {
+                    // Tentativo report generico di controllo LED; molti modelli Dino-Lite usano UVC/DinoCapture
+                    const reportData = new Uint8Array([state.dinoLedOn ? 0x01 : 0x00]);
+                    await state.dinoHidDevice.sendReport(0, reportData);
+                    showToast(`Comando HID LED ${state.dinoLedOn ? 'ON' : 'OFF'} inviato.`, 'success');
+                    return;
+                } catch (err) {
+                    console.warn('Invio report HID fallito:', err);
+                }
+            }
+            showToast(`Stato LED locale impostato su ${state.dinoLedOn ? 'ON' : 'OFF'}. Se i LED fisici non cambiano, usa MicroTouch, DinoCapture o Arduino.`, 'info');
+        }
+
+        // =========================================================================
+        // SCATTO, REVISIONE E GALLERIA
+        // =========================================================================
+        function renderCapturedDataUrl(filterCss = 'none') {
+            const vw = dom.video.videoWidth || 1280;
+            const vh = dom.video.videoHeight || 720;
+            dom.captureCanvas.width = vw;
+            dom.captureCanvas.height = vh;
+            const ctx = dom.captureCanvas.getContext('2d');
+
+            ctx.save();
+            const optFilter = computeCombinedCssFilter();
+            const combined = filterCss && filterCss !== 'none' ? `${optFilter} ${filterCss}` : optFilter;
+            ctx.filter = combined;
+
+            if (state.isMirrored) {
+                ctx.translate(vw, 0);
+                ctx.scale(-1, 1);
+            }
+            ctx.drawImage(dom.video, 0, 0, vw, vh);
+            ctx.restore();
+
+            return dom.captureCanvas.toDataURL('image/png');
+        }
+
+        async function executeCapture() {
+            if (!state.stream || dom.video.readyState < 2) {
+                showToast('La webcam non è ancora pronta per lo scatto.', 'warning');
+                return null;
+            }
+            const dataUrl = renderCapturedDataUrl(state.activeFilter);
+            state.lastCapturedDataUrl = dataUrl;
+            state.isReviewing = true;
+
+            dom.reviewImage.src = dataUrl;
+            dom.reviewImage.classList.remove('hidden');
+            dom.video.classList.add('hidden');
+            dom.liveControls.classList.add('hidden');
+            dom.reviewControls.classList.remove('hidden');
+
+            addToGallery(dataUrl);
+            return dataUrl;
+        }
+
+        function triggerShutterWithTimer() {
+            if (state.isCountingDown || state.isReviewing) return;
+            if (state.timerSeconds <= 0) {
+                executeCapture();
+                return;
+            }
+            state.isCountingDown = true;
+            let remaining = state.timerSeconds;
+            dom.timerCountdownValue.textContent = String(remaining);
+            dom.timerCountdown.classList.remove('hidden');
+
+            const interval = setInterval(() => {
+                remaining -= 1;
+                if (remaining > 0) {
+                    dom.timerCountdownValue.textContent = String(remaining);
+                } else {
+                    clearInterval(interval);
+                    dom.timerCountdown.classList.add('hidden');
+                    state.isCountingDown = false;
+                    executeCapture();
+                }
+            }, 1000);
+        }
+
+        function exitReviewMode() {
+            state.isReviewing = false;
+            dom.reviewImage.classList.add('hidden');
+            dom.video.classList.remove('hidden');
+            dom.reviewControls.classList.add('hidden');
+            dom.liveControls.classList.remove('hidden');
+        }
+
+        function addToGallery(dataUrl) {
+            state.gallery.unshift({
+                id: Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                dataUrl,
+                label: state.lastDetectedLabel || 'Scatto',
+                time: new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+            });
+            renderGallery();
+        }
+
+        function renderGallery() {
+            dom.galleryCount.textContent = String(state.gallery.length);
+            dom.galleryGrid.innerHTML = '';
+
+            if (state.gallery.length === 0) {
+                dom.galleryGrid.appendChild(dom.galleryEmpty);
+                dom.galleryEmpty.classList.remove('hidden');
+                return;
+            }
+
+            state.gallery.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'group relative aspect-square rounded-xl overflow-hidden bg-slate-950 border border-slate-800';
+                const img = document.createElement('img');
+                img.src = item.dataUrl;
+                img.alt = item.label;
+                img.className = 'w-full h-full object-cover';
+                card.appendChild(img);
+
+                const badge = document.createElement('div');
+                badge.className = 'absolute bottom-0 inset-x-0 bg-slate-950/85 px-1.5 py-1 text-[10px] text-slate-200 truncate';
+                badge.textContent = `${item.time} • ${item.label}`;
+                card.appendChild(badge);
+
+                dom.galleryGrid.appendChild(card);
+            });
+        }
+
+        function downloadImage(format = 'png') {
+            if (!state.lastCapturedDataUrl) return;
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                canvas.width = img.naturalWidth || 1280;
+                canvas.height = img.naturalHeight || 720;
+                const ctx = canvas.getContext('2d');
+                if (state.activeFilter && state.activeFilter !== 'none') {
+                    ctx.filter = state.activeFilter;
+                }
+                ctx.drawImage(img, 0, 0);
+                const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+                const url = canvas.toDataURL(mime, 0.92);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `bossolo_${Date.now()}.${format}`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                showToast(`Immagine salvata in ${format.toUpperCase()}.`, 'success');
+            };
+            img.src = state.lastCapturedDataUrl;
+        }
+
+        // =========================================================================
+        // TRAINING FONDELLI, ROTAZIONI, DATASET JSON & CLASSIFICATORE KNN
+        // =========================================================================
+        function getTotalSamplesCount() {
+            return state.trainingSets.reduce((acc, s) => acc + s.samples.length, 0);
+        }
+
+        function updateModelButtonsUI() {
+            const total = getTotalSamplesCount();
+            const btnText = state.useCustomModel
+                ? `Modello Fondelli Attivo (${total} img)`
+                : `Usa Modello Addestrato (${total} img)`;
+
+            [dom.btnToggleCustomModel, dom.btnTrainingToggleModel].forEach(btn => {
+                if (!btn) return;
+                btn.textContent = btnText;
+                btn.disabled = !state.aiReady;
+                btn.className = state.useCustomModel
+                    ? 'px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold shadow transition'
+                    : 'px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold transition';
+            });
+        }
+
+        function updateQuickTargetLabel() {
+            const activeSet = state.trainingSets.find(s => s.id === state.selectedSetId) || state.trainingSets[0];
+            if (activeSet) {
+                state.selectedSetId = activeSet.id;
+                dom.quickTargetSetLabel.textContent = `${activeSet.name} (${activeSet.samples.length} img)`;
+                dom.activeSelectedSetPill.textContent = `Set: ${activeSet.name}`;
+            } else {
+                dom.quickTargetSetLabel.textContent = 'Nessun set';
+                dom.activeSelectedSetPill.textContent = 'Set: Nessuno';
+            }
+        }
+
+        function renderSetMarkers() {
+            dom.setMarkersList.innerHTML = '';
+            if (state.trainingSets.length === 0) {
+                dom.setMarkersList.innerHTML = '<div class="col-span-full text-xs text-slate-500 py-2">Nessun set di training configurato.</div>';
+                return;
+            }
+
+            state.trainingSets.forEach(set => {
+                const isDetected = state.useCustomModel && state.lastDetectedSetId === set.id;
+                const isSelected = state.selectedSetId === set.id;
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `w-full text-left px-3 py-2 rounded-xl border transition flex items-center justify-between gap-2 ${
+                    isDetected
+                        ? 'bg-emerald-950/60 border-emerald-400 text-white shadow-md'
+                        : isSelected
+                            ? 'bg-slate-800/90 border-sky-500/60 text-slate-100'
+                            : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                }`;
+
+                const left = document.createElement('div');
+                left.className = 'flex items-center gap-2 min-w-0';
+                const dot = document.createElement('span');
+                dot.className = 'w-2.5 h-2.5 rounded-full shrink-0';
+                dot.style.backgroundColor = set.color || '#38bdf8';
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'text-xs font-semibold truncate';
+                nameSpan.textContent = set.name;
+                left.appendChild(dot);
+                left.appendChild(nameSpan);
+
+                const right = document.createElement('div');
+                right.className = 'flex items-center gap-1.5 shrink-0';
+                if (isDetected) {
+                    const badge = document.createElement('span');
+                    badge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 border border-emerald-500/40';
+                    badge.textContent = 'INDIVIDUATO';
+                    right.appendChild(badge);
+                }
+                const countSpan = document.createElement('span');
+                countSpan.className = 'mono text-[11px] text-slate-400';
+                countSpan.textContent = `${set.samples.length}`;
+                right.appendChild(countSpan);
+
+                btn.appendChild(left);
+                btn.appendChild(right);
+
+                btn.addEventListener('click', () => {
+                    state.selectedSetId = set.id;
+                    updateQuickTargetLabel();
+                    renderSetMarkers();
+                    renderTrainingSets();
+                });
+
+                dom.setMarkersList.appendChild(btn);
+            });
+        }
+
+        function updateLiveSetMarkerUI() {
+            const detectedSet = state.useCustomModel && state.lastDetectedSetId
+                ? state.trainingSets.find(s => s.id === state.lastDetectedSetId)
+                : null;
+
+            if (detectedSet) {
+                dom.liveSetMarker.classList.remove('hidden');
+                dom.liveSetMarkerDot.style.backgroundColor = detectedSet.color || '#34d399';
+                dom.liveSetMarkerName.textContent = detectedSet.name;
+                dom.liveSetMarkerConf.textContent = `${state.lastDetectedConfidence}%`;
+
+                dom.detectedSetColorDot.style.backgroundColor = detectedSet.color || '#34d399';
+                dom.detectedLabel.textContent = detectedSet.name;
+            } else {
+                dom.liveSetMarker.classList.add('hidden');
+                dom.detectedSetColorDot.style.backgroundColor = '#64748b';
+                dom.detectedLabel.textContent = state.lastDetectedLabel || 'In attesa di analisi';
+            }
+
+            dom.detectedConfidenceBadge.textContent = `${state.lastDetectedConfidence}%`;
+            dom.detectedConfidenceBar.style.width = `${Math.min(100, Math.max(0, state.lastDetectedConfidence))}%`;
+        }
+
+        async function rebuildKnnClassifier() {
+            if (!state.aiReady || !state.mobilenetModel || !state.knnClassifier) return;
+            try {
+                if (typeof state.knnClassifier.clearAll === 'function') {
+                    state.knnClassifier.clearAll();
+                } else if (typeof knnClassifier !== 'undefined' && typeof knnClassifier.create === 'function') {
+                    if (typeof state.knnClassifier.dispose === 'function') {
+                        state.knnClassifier.dispose();
+                    }
+                    state.knnClassifier = knnClassifier.create();
+                }
+
+                for (const set of state.trainingSets) {
+                    for (const sampleDataUrl of set.samples) {
+                        const img = new Image();
+                        img.src = sampleDataUrl;
+                        await new Promise((res, rej) => {
+                            img.onload = res;
+                            img.onerror = rej;
+                        });
+                        if (typeof tf !== 'undefined' && typeof tf.tidy === 'function') {
+                            tf.tidy(() => {
+                                const activation = state.mobilenetModel.infer(img, true);
+                                state.knnClassifier.addExample(activation, set.id);
+                            });
+                        } else {
+                            const activation = state.mobilenetModel.infer(img, true);
+                            state.knnClassifier.addExample(activation, set.id);
+                            if (activation && typeof activation.dispose === 'function') {
+                                activation.dispose();
+                            }
+                        }
+                    }
+                }
+            } catch (err) {
+                console.error('Errore ricostruzione KNN:', err);
+            }
+        }
+
+        async function addSampleToSet(setId, dataUrl, shouldRebuild = true) {
+            const targetSet = state.trainingSets.find(s => s.id === setId);
+            if (!targetSet) return;
+            const cleanUrl = await normalizeImageDataUrl(dataUrl, 640);
+            targetSet.samples.push(cleanUrl);
+            if (shouldRebuild && state.aiReady) {
+                await rebuildKnnClassifier();
+            }
+            updateModelButtonsUI();
+            updateQuickTargetLabel();
+            renderSetMarkers();
+            renderTrainingSets();
+        }
+
+        function getRotationAngles(presetKey) {
+            switch (presetKey) {
+                case 'step30':
+                    return [30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
+                case 'q90':
+                    return [90, 180, 270];
+                case 'tilt15':
+                    return [-25, -15, 15, 25];
+                case 'step45':
+                default:
+                    return [45, 90, 135, 180, 225, 270, 315];
+            }
+        }
+
+        function rotateDataUrl(dataUrl, angleDeg) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => {
+                    const w = img.naturalWidth || img.width;
+                    const h = img.naturalHeight || img.height;
+                    const rad = (angleDeg * Math.PI) / 180;
+                    const cos = Math.abs(Math.cos(rad));
+                    const sin = Math.abs(Math.sin(rad));
+                    const newW = Math.max(1, Math.round(w * cos + h * sin));
+                    const newH = Math.max(1, Math.round(w * sin + h * cos));
+
+                    const canvas = document.createElement('canvas');
+                    canvas.width = newW;
+                    canvas.height = newH;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(0, 0, newW, newH);
+                    ctx.translate(newW / 2, newH / 2);
+                    ctx.rotate(rad);
+                    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+                    resolve(canvas.toDataURL('image/jpeg', 0.88));
+                };
+                img.onerror = () => reject(new Error('Errore durante la rotazione immagine'));
+                img.src = dataUrl;
+            });
+        }
+
+        async function generateRotationsForSet(setId) {
+            const targetSet = state.trainingSets.find(s => s.id === setId);
+            if (!targetSet || targetSet.samples.length === 0) {
+                showToast('Aggiungi almeno un’immagine al set prima di generare le rotazioni.', 'warning');
+                return;
+            }
+            const angles = getRotationAngles(dom.rotationPresetSelect.value);
+            const baseSamples = [...targetSet.samples];
+            let addedCount = 0;
+
+            try {
+                for (const sampleUrl of baseSamples) {
+                    for (const angle of angles) {
+                        const rotated = await rotateDataUrl(sampleUrl, angle);
+                        targetSet.samples.push(rotated);
+                        addedCount += 1;
+                    }
+                }
+                if (state.aiReady) {
+                    await rebuildKnnClassifier();
+                }
+                updateModelButtonsUI();
+                updateQuickTargetLabel();
+                renderSetMarkers();
+                renderTrainingSets();
+                showToast(`Generate ${addedCount} immagini ruotate per "${targetSet.name}".`, 'success');
+            } catch (err) {
+                showToast('Errore generazione rotazioni: ' + err.message, 'error');
+            }
+        }
+
+        function exportDatasetJson() {
+            const payload = {
+                version: 1,
+                exportedAt: new Date().toISOString(),
+                sets: state.trainingSets
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `dataset_bossoli_${Date.now()}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast('Dataset esportato su file JSON.', 'success');
+        }
+
+        async function importDatasetFromFile(file) {
+            if (!file) return;
+            try {
+                const text = await file.text();
+                const parsed = JSON.parse(text);
+                const rawSets = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.sets) ? parsed.sets : []);
+                if (rawSets.length === 0) {
+                    showToast('Il file JSON non contiene set validi.', 'warning');
+                    return;
+                }
+
+                const normalizedSets = [];
+                let validImages = 0;
+                let skippedImages = 0;
+
+                for (let i = 0; i < rawSets.length; i++) {
+                    const s = rawSets[i];
+                    const cleanSamples = [];
+                    if (Array.isArray(s.samples)) {
+                        for (const imgUrl of s.samples) {
+                            try {
+                                const cleanImg = await normalizeImageDataUrl(imgUrl, 640);
+                                cleanSamples.push(cleanImg);
+                                validImages += 1;
+                            } catch {
+                                skippedImages += 1;
+                            }
+                        }
+                    }
+                    normalizedSets.push({
+                        id: String(s.id || `set-${Date.now()}-${i}`),
+                        name: String(s.name || `Set ${i + 1}`),
+                        color: s.color || SET_PALETTE[i % SET_PALETTE.length],
+                        samples: cleanSamples
+                    });
+                }
+
+                state.trainingSets = normalizedSets;
+                state.selectedSetId = state.trainingSets[0]?.id || null;
+                state.lastDetectedSetId = null;
+
+                if (state.aiReady) {
+                    await rebuildKnnClassifier();
+                }
+
+                updateModelButtonsUI();
+                updateQuickTargetLabel();
+                renderSetMarkers();
+                renderTrainingSets();
+
+                const msg = skippedImages > 0
+                    ? `Dataset importato: ${validImages} immagini valide, ${skippedImages} non valide ignorate.`
+                    : `Dataset importato con successo (${validImages} immagini).`;
+                showToast(msg, 'success');
+            } catch (err) {
+                showToast('Errore lettura file JSON: ' + err.message, 'error');
+            }
+        }
+
+        function renderTrainingSets() {
+            dom.trainingSetsContainer.innerHTML = '';
+
+            state.trainingSets.forEach((set, idx) => {
+                const card = document.createElement('div');
+                const isSelected = state.selectedSetId === set.id;
+                card.className = `rounded-2xl border p-4 space-y-3 transition ${
+                    isSelected ? 'bg-slate-950/90 border-sky-500/70' : 'bg-slate-950/60 border-slate-800'
+                }`;
+
+                // Riga 1: Nome completo del set ben leggibile + contatore immagini
+                const topRow = document.createElement('div');
+                topRow.className = 'flex items-center justify-between gap-2';
+
+                const titleWrap = document.createElement('div');
+                titleWrap.className = 'flex items-center gap-2.5 min-w-0';
+
+                const colorDot = document.createElement('span');
+                colorDot.className = 'w-3.5 h-3.5 rounded-full shrink-0';
+                colorDot.style.backgroundColor = set.color || SET_PALETTE[idx % SET_PALETTE.length];
+
+                const nameHeading = document.createElement('h3');
+                nameHeading.className = 'text-sm sm:text-base font-bold text-white break-words';
+                nameHeading.textContent = set.name;
+
+                titleWrap.appendChild(colorDot);
+                titleWrap.appendChild(nameHeading);
+
+                const countBadge = document.createElement('span');
+                countBadge.className = 'mono text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-800 text-sky-300 border border-slate-700 shrink-0';
+                countBadge.textContent = `${set.samples.length} img`;
+
+                topRow.appendChild(titleWrap);
+                topRow.appendChild(countBadge);
+
+                // Riga 2: Azioni sul set
+                const actionsRow = document.createElement('div');
+                actionsRow.className = 'flex flex-wrap items-center gap-2';
+
+                const btnSelect = document.createElement('button');
+                btnSelect.type = 'button';
+                btnSelect.className = isSelected
+                    ? 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 text-white'
+                    : 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300';
+                btnSelect.textContent = isSelected ? 'Set Selezionato' : 'Seleziona';
+                btnSelect.addEventListener('click', () => {
+                    state.selectedSetId = set.id;
+                    updateQuickTargetLabel();
+                    renderSetMarkers();
+                    renderTrainingSets();
+                });
+
+                const btnCam = document.createElement('button');
+                btnCam.type = 'button';
+                btnCam.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/40';
+                btnCam.textContent = 'Da Webcam';
+                btnCam.addEventListener('click', async () => {
+                    state.selectedSetId = set.id;
+                    if (!state.stream || dom.video.readyState < 2) {
+                        showToast('Webcam non attiva.', 'warning');
+                        return;
+                    }
+                    const frameUrl = renderCapturedDataUrl('none');
+                    await addSampleToSet(set.id, frameUrl, true);
+                    showToast(`Campione aggiunto a "${set.name}".`, 'success');
+                });
+
+                const fileInput = document.createElement('input');
+                fileInput.type = 'file';
+                fileInput.accept = 'image/*';
+                fileInput.multiple = true;
+                fileInput.className = 'hidden';
+
+                const btnUpload = document.createElement('button');
+                btnUpload.type = 'button';
+                btnUpload.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700';
+                btnUpload.textContent = 'Carica Immagini';
+                btnUpload.addEventListener('click', () => fileInput.click());
+
+                fileInput.addEventListener('change', async () => {
+                    const files = Array.from(fileInput.files || []);
+                    if (files.length === 0) return;
+                    let ok = 0;
+                    let ko = 0;
+                    for (const f of files) {
+                        try {
+                            const rawDataUrl = await new Promise((resolve, reject) => {
+                                const reader = new FileReader();
+                                reader.onload = () => resolve(reader.result);
+                                reader.onerror = () => reject(new Error('Errore lettura file'));
+                                reader.readAsDataURL(f);
+                            });
+                            await addSampleToSet(set.id, rawDataUrl, false);
+                            ok += 1;
+                        } catch {
+                            ko += 1;
+                        }
+                    }
+                    if (ok > 0 && state.aiReady) {
+                        await rebuildKnnClassifier();
+                    }
+                    fileInput.value = '';
+                    showToast(
+                        ko > 0
+                            ? `Aggiunte ${ok} immagini a "${set.name}" (${ko} file non validi ignorati).`
+                            : `Aggiunte ${ok} immagini a "${set.name}".`,
+                        ok > 0 ? 'success' : 'warning'
+                    );
+                });
+
+                const btnRotate = document.createElement('button');
+                btnRotate.type = 'button';
+                btnRotate.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-violet-600/25 hover:bg-violet-600/40 text-violet-300 border border-violet-500/40';
+                btnRotate.textContent = 'Genera Rotazioni';
+                btnRotate.addEventListener('click', () => generateRotationsForSet(set.id));
+
+                const btnDelete = document.createElement('button');
+                btnDelete.type = 'button';
+                btnDelete.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 border border-rose-500/30 ml-auto';
+                btnDelete.textContent = 'Elimina';
+                btnDelete.addEventListener('click', async () => {
+                    state.trainingSets = state.trainingSets.filter(item => item.id !== set.id);
+                    if (state.selectedSetId === set.id) {
+                        state.selectedSetId = state.trainingSets[0]?.id || null;
+                    }
+                    if (state.lastDetectedSetId === set.id) {
+                        state.lastDetectedSetId = null;
+                    }
+                    if (state.aiReady) {
+                        await rebuildKnnClassifier();
+                    }
+                    updateModelButtonsUI();
+                    updateQuickTargetLabel();
+                    renderSetMarkers();
+                    renderTrainingSets();
+                });
+
+                actionsRow.appendChild(btnSelect);
+                actionsRow.appendChild(btnCam);
+                actionsRow.appendChild(btnUpload);
+                actionsRow.appendChild(fileInput);
+                actionsRow.appendChild(btnRotate);
+                actionsRow.appendChild(btnDelete);
+
+                // Anteprima miniature campioni
+                const thumbsRow = document.createElement('div');
+                thumbsRow.className = 'flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1';
+                if (set.samples.length === 0) {
+                    const emptyTxt = document.createElement('span');
+                    emptyTxt.className = 'text-[11px] text-slate-500';
+                    emptyTxt.textContent = 'Nessuna immagine campione in questo set.';
+                    thumbsRow.appendChild(emptyTxt);
+                } else {
+                    set.samples.slice(-10).forEach(src => {
+                        const thumb = document.createElement('img');
+                        thumb.src = src;
+                        thumb.alt = set.name;
+                        thumb.className = 'w-11 h-11 rounded-lg object-cover border border-slate-700 shrink-0';
+                        thumbsRow.appendChild(thumb);
+                    });
+                }
+
+                card.appendChild(topRow);
+                card.appendChild(actionsRow);
+                card.appendChild(thumbsRow);
+                dom.trainingSetsContainer.appendChild(card);
+            });
+        }
+
+        async function initAiModels() {
+            state.aiLoading = true;
+            dom.aiModelStatus.textContent = 'Caricamento AI...';
+            try {
+                if (typeof mobilenet === 'undefined' || typeof knnClassifier === 'undefined') {
+                    throw new Error('Librerie TensorFlow.js non caricate');
+                }
+                state.mobilenetModel = await mobilenet.load({ version: 2, alpha: 1.0 });
+                state.knnClassifier = knnClassifier.create();
+                state.aiReady = true;
+                state.aiLoading = false;
+
+                dom.aiModelStatus.textContent = 'AI Pronta';
+                dom.aiModelStatus.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+
+                if (getTotalSamplesCount() > 0) {
+                    await rebuildKnnClassifier();
+                }
+                updateModelButtonsUI();
+            } catch (err) {
+                state.aiLoading = false;
+                state.aiReady = false;
+                dom.aiModelStatus.textContent = 'AI Non Disponibile';
+                dom.aiModelStatus.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30';
+                console.warn('Errore caricamento modelli AI:', err);
+            }
+        }
+
+        async function runSingleAiInference() {
+            if (!state.aiReady || !state.stream || dom.video.readyState < 2 || state.isReviewing) return;
+
+            try {
+                if (state.useCustomModel && state.knnClassifier && state.knnClassifier.getNumClasses() > 0) {
+                    const activation = state.mobilenetModel.infer(dom.video, true);
+                    const result = await state.knnClassifier.predictClass(activation);
+                    const matchedSet = state.trainingSets.find(s => s.id === result.label);
+                    const confPct = Math.round((result.confidences[result.label] || 0) * 100);
+
+                    if (matchedSet) {
+                        state.lastDetectedSetId = matchedSet.id;
+                        state.lastDetectedLabel = matchedSet.name;
+                        state.lastDetectedConfidence = confPct;
+                        maybeAutoSendSerial(matchedSet.name, confPct);
+                    }
+                } else {
+                    state.lastDetectedSetId = null;
+                    const preds = await state.mobilenetModel.classify(dom.video, 1);
+                    if (preds && preds.length > 0) {
+                        state.lastDetectedLabel = preds[0].className.split(',')[0];
+                        state.lastDetectedConfidence = Math.round((preds[0].probability || 0) * 100);
+                    }
+                }
+                updateLiveSetMarkerUI();
+                renderSetMarkers();
+            } catch (err) {
+                console.warn('Errore inferenza AI:', err);
+            }
+        }
+
+        function setLiveAiEnabled(enabled) {
+            state.liveAiEnabled = enabled;
+            dom.btnAiToggle.textContent = `AI Live: ${enabled ? 'ON' : 'OFF'}`;
+            dom.btnAiToggle.className = enabled
+                ? 'px-3.5 py-2 rounded-xl bg-emerald-600/25 text-emerald-300 border border-emerald-500/40 text-xs font-semibold hover:bg-emerald-600/35 transition'
+                : 'px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition';
+
+            if (state.liveAiLoopId) {
+                clearInterval(state.liveAiLoopId);
+                state.liveAiLoopId = null;
+            }
+
+            if (enabled) {
+                if (!state.aiReady) {
+                    showToast('Modelli AI ancora in caricamento...', 'info');
+                }
+                runSingleAiInference();
+                state.liveAiLoopId = setInterval(runSingleAiInference, 750);
+            } else {
+                state.lastDetectedSetId = null;
+                updateLiveSetMarkerUI();
+                renderSetMarkers();
+            }
+        }
+
+        function toggleCustomModel() {
+            if (!state.aiReady) {
+                showToast('Attendi il completamento del caricamento dei modelli AI.', 'info');
+                return;
+            }
+            if (!state.useCustomModel && getTotalSamplesCount() === 0) {
+                showToast('Aggiungi prima almeno una foto campione nei set di training.', 'warning');
+                return;
+            }
+            state.useCustomModel = !state.useCustomModel;
+            if (state.useCustomModel && !state.liveAiEnabled) {
+                setLiveAiEnabled(true);
+            }
+            updateModelButtonsUI();
+            updateLiveSetMarkerUI();
+            renderSetMarkers();
+            showToast(
+                state.useCustomModel ? 'Modello fondelli addestrato attivato.' : 'Tornato alla classificazione generica.',
+                'info'
+            );
+        }
+
+        // =========================================================================
+        // CONSOLE SERIALE WINDOWS COM & ARDUINO LCD 4x20
+        // =========================================================================
+        function appendSerialLog(text, cls = 'text-slate-300') {
+            const line = document.createElement('div');
+            line.className = cls;
+            const stamp = new Date().toLocaleTimeString('it-IT', { hour12: false });
+            line.textContent = `[${stamp}] ${text}`;
+            dom.serialLog.appendChild(line);
+            dom.serialLog.scrollTop = dom.serialLog.scrollHeight;
+        }
+
+        function updateLcdPreview(line0, line1, line2, line3) {
+            if (line0 !== undefined) dom.lcdLine0.textContent = String(line0).slice(0, 20);
+            if (line1 !== undefined) dom.lcdLine1.textContent = String(line1).slice(0, 20);
+            if (line2 !== undefined) dom.lcdLine2.textContent = String(line2).slice(0, 20);
+            if (line3 !== undefined) dom.lcdLine3.textContent = String(line3).slice(0, 20);
+        }
+
+        function checkSerialContextSecurity() {
+            const isIframe = window.self !== window.top;
+            const hasSerial = Boolean(navigator.serial && typeof navigator.serial.requestPort === 'function');
+            const isSecure = window.isSecureContext || ['localhost', '127.0.0.1'].includes(window.location.hostname);
+
+            if (!hasSerial || (isIframe && !isSecure)) {
+                dom.serialContextWarning.classList.remove('hidden');
+                if (window.location.href && window.location.href.startsWith('http')) {
+                    dom.btnSerialNewTab.href = window.location.href;
+                } else {
+                    dom.btnSerialNewTab.classList.add('hidden');
+                }
+            } else {
+                dom.serialContextWarning.classList.add('hidden');
+            }
+        }
+
+        async function readSerialLoop() {
+            const decoder = new TextDecoder();
+            let buffer = '';
+            while (state.serialKeepReading && state.serialPort && state.serialPort.readable) {
+                const reader = state.serialPort.readable.getReader();
+                state.serialReader = reader;
+                try {
+                    while (state.serialKeepReading) {
+                        const { value, done } = await reader.read();
+                        if (done) break;
+                        if (value) {
+                            buffer += decoder.decode(value, { stream: true });
+                            const lines = buffer.split(/\r?\n/);
+                            buffer = lines.pop() || '';
+                            for (const l of lines) {
+                                const trimmed = l.trim();
+                                if (trimmed) appendSerialLog(`RX: ${trimmed}`, 'text-emerald-300');
+                            }
+                        }
+                    }
+                } catch (err) {
+                    if (state.serialKeepReading) {
+                        appendSerialLog(`Errore lettura seriale: ${err.message}`, 'text-rose-400');
+                    }
+                } finally {
+                    try { reader.releaseLock(); } catch {}
+                    state.serialReader = null;
+                }
+            }
+        }
+
+        async function connectSerialPort() {
+            if (!navigator.serial || !navigator.serial.requestPort) {
+                dom.serialContextWarning.classList.remove('hidden');
+                showToast('Web Serial non disponibile in questo contesto.', 'warning');
+                return;
+            }
+            try {
+                const port = await navigator.serial.requestPort();
+                const baudRate = Number(dom.serialBaudrate.value) || 9600;
+                await port.open({ baudRate });
+
+                state.serialPort = port;
+                state.serialWriter = port.writable ? port.writable.getWriter() : null;
+                state.serialKeepReading = true;
+                state.serialConnected = true;
+
+                dom.serialStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+                dom.btnSerialConnect.disabled = true;
+                dom.btnSerialDisconnect.disabled = false;
+
+                const hintPort = dom.serialQuickPort.value || 'COM';
+                updateLcdPreview('BOSSOLO: PRONTO     ', 'STATO: CONNESSO     ', 'CONF: --%           ', `PORTA: ${hintPort} @ ${baudRate}`);
+                appendSerialLog(`Connesso a porta seriale (${baudRate} baud).`, 'text-sky-300');
+                showToast('Porta seriale Arduino connessa.', 'success');
+
+                readSerialLoop();
+            } catch (err) {
+                appendSerialLog(`Connessione seriale annullata o fallita: ${err.message}`, 'text-amber-300');
+            }
+        }
+
+        async function disconnectSerialPort() {
+            state.serialKeepReading = false;
+            try {
+                if (state.serialReader) {
+                    await state.serialReader.cancel().catch(() => {});
+                }
+            } catch {}
+            try {
+                if (state.serialWriter) {
+                    state.serialWriter.releaseLock();
+                    state.serialWriter = null;
+                }
+            } catch {}
+            try {
+                if (state.serialPort) {
+                    await state.serialPort.close();
+                    state.serialPort = null;
+                }
+            } catch {}
+
+            state.serialConnected = false;
+            dom.serialStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-500';
+            dom.btnSerialConnect.disabled = false;
+            dom.btnSerialDisconnect.disabled = true;
+            updateLcdPreview('BOSSOLO: IN ATTESA   ', 'STATO: DISCONNESSO  ', 'CONF: --%           ', 'COM: DISCONNESSA    ');
+            appendSerialLog('Porta seriale disconnessa.', 'text-slate-400');
+        }
+
+        async function sendSerialLine(line) {
+            const clean = String(line || '').trim();
+            if (!clean) return false;
+            appendSerialLog(`TX: ${clean}`, 'text-sky-300');
+
+            if (!state.serialConnected || !state.serialWriter) {
+                showToast('Porta seriale non connessa: comando registrato nel log.', 'info');
+                return false;
+            }
+            try {
+                const encoder = new TextEncoder();
+                await state.serialWriter.write(encoder.encode(clean + '\n'));
+                return true;
+            } catch (err) {
+                appendSerialLog(`Errore invio seriale: ${err.message}`, 'text-rose-400');
+                showToast('Errore invio su porta seriale.', 'error');
+                return false;
+            }
+        }
+
+        function sendBossoloToArduino(label, conf = null) {
+            const setObj = state.trainingSets.find(s => s.id === state.selectedSetId);
+            const finalLabel = label || (setObj ? setObj.name : state.lastDetectedLabel) || 'Generico';
+            const finalConf = conf !== null ? conf : state.lastDetectedConfidence;
+
+            updateLcdPreview(
+                `SET: ${finalLabel}`,
+                'STATO: SELEZIONATO  ',
+                `CONFIDENZA: ${finalConf}%`,
+                'INVIO SERIALE OK    '
+            );
+            sendSerialLine(`BOSSOLO|${finalLabel}|${finalConf}`);
+        }
+
+        function maybeAutoSendSerial(label, conf) {
+            if (!dom.serialAutoSend || !dom.serialAutoSend.checked) return;
+            if (conf < 75) return;
+            const now = Date.now();
+            if (label === state.lastAutoSentLabel && (now - state.lastAutoSentTime) < 2500) return;
+            state.lastAutoSentLabel = label;
+            state.lastAutoSentTime = now;
+            sendBossoloToArduino(label, conf);
+        }
+
+        // =========================================================================
+        // REGISTRAZIONE EVENTI
+        // =========================================================================
+        function bindEvents() {
+            // Tab
+            dom.tabBtnMain.addEventListener('click', () => switchTab('main'));
+            dom.tabBtnTraining.addEventListener('click', () => switchTab('training'));
+            dom.btnGoTrainingTab.addEventListener('click', () => switchTab('training'));
+
+            // Dispositivi & avvio webcam
+            dom.cameraSelect.addEventListener('change', () => {
+                state.selectedDeviceId = dom.cameraSelect.value;
+                updateDinoLiteUI();
+                startCamera(state.selectedDeviceId);
+            });
+            dom.resolutionSelect.addEventListener('change', () => startCamera(state.selectedDeviceId));
+            dom.btnRefreshDevices.addEventListener('click', async () => {
+                await refreshCameraDevices();
+                showToast('Elenco webcam aggiornato.', 'info');
+            });
+            dom.btnRetryCamera.addEventListener('click', () => startCamera(state.selectedDeviceId));
+            dom.btnDownloadHtmlError.addEventListener('click', downloadStandaloneHtml);
+            dom.btnSerialDownloadHtml.addEventListener('click', downloadStandaloneHtml);
+
+            // Controlli Live
+            dom.btnMirror.addEventListener('click', () => {
+                state.isMirrored = !state.isMirrored;
+                dom.video.classList.toggle('mirrored', state.isMirrored);
+                dom.btnMirror.textContent = `Specchio: ${state.isMirrored ? 'ON' : 'OFF'}`;
+            });
+
+            dom.btnGrid.addEventListener('click', () => {
+                state.showGrid = !state.showGrid;
+                dom.gridOverlay.classList.toggle('hidden', !state.showGrid);
+                dom.btnGrid.textContent = `Griglia: ${state.showGrid ? 'ON' : 'OFF'}`;
+            });
+
+            dom.btnReticle.addEventListener('click', () => {
+                state.showReticle = !state.showReticle;
+                dom.reticleOverlay.classList.toggle('hidden', !state.showReticle);
+                dom.btnReticle.textContent = `Mirino Fondello: ${state.showReticle ? 'ON' : 'OFF'}`;
+            });
+
+            document.querySelectorAll('.timer-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const sec = Number(btn.dataset.timer) || 0;
+                    state.timerSeconds = sec;
+                    document.querySelectorAll('.timer-btn').forEach(b => {
+                        const active = Number(b.dataset.timer) === sec;
+                        b.className = active
+                            ? 'timer-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 text-white'
+                            : 'timer-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white';
+                    });
+                });
+            });
+
+            dom.btnAiToggle.addEventListener('click', () => setLiveAiEnabled(!state.liveAiEnabled));
+            dom.btnShutter.addEventListener('click', triggerShutterWithTimer);
+            dom.btnQuickSendArduino.addEventListener('click', () => sendBossoloToArduino());
+
+            // Acquisizione rapida nella Tab Training
+            dom.btnQuickAddSample.addEventListener('click', async () => {
+                const targetSet = state.trainingSets.find(s => s.id === state.selectedSetId) || state.trainingSets[0];
+                if (!targetSet) {
+                    showToast('Crea prima un set di training.', 'warning');
+                    return;
+                }
+                if (!state.stream || dom.video.readyState < 2) {
+                    showToast('Webcam non attiva.', 'warning');
+                    return;
+                }
+                const frameUrl = renderCapturedDataUrl('none');
+                await addSampleToSet(targetSet.id, frameUrl, true);
+                showToast(`Campione aggiunto a "${targetSet.name}".`, 'success');
+            });
+
+            // Controlli Revisione
+            dom.btnRetake.addEventListener('click', exitReviewMode);
+            dom.btnReviewSendArduino.addEventListener('click', () => sendBossoloToArduino());
+            dom.btnDownloadPng.addEventListener('click', () => downloadImage('png'));
+            dom.btnDownloadJpg.addEventListener('click', () => downloadImage('jpg'));
+
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const filterVal = btn.dataset.filter || 'none';
+                    state.activeFilter = filterVal;
+                    dom.activeFilterName.textContent = btn.textContent.trim();
+                    document.querySelectorAll('.filter-btn').forEach(b => {
+                        const active = b === btn;
+                        b.className = active
+                            ? 'filter-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-sky-600 text-white'
+                            : 'filter-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700';
+                    });
+                    if (state.lastCapturedDataUrl) {
+                        const img = new Image();
+                        img.onload = () => {
+                            const c = document.createElement('canvas');
+                            c.width = img.naturalWidth || 1280;
+                            c.height = img.naturalHeight || 720;
+                            const ctx = c.getContext('2d');
+                            if (filterVal !== 'none') ctx.filter = filterVal;
+                            ctx.drawImage(img, 0, 0);
+                            dom.reviewImage.src = c.toDataURL('image/png');
+                        };
+                        img.src = state.lastCapturedDataUrl;
+                    }
+                });
+            });
+
+            // Dino-Lite & Ottica
+            dom.btnDinoForce.addEventListener('click', () => {
+                const order = ['auto', 'on', 'off'];
+                const next = order[(order.indexOf(state.dinoForceMode) + 1) % order.length];
+                state.dinoForceMode = next;
+                updateDinoLiteUI();
+                showToast(`Modalità Dino-Lite: ${next.toUpperCase()}`, 'info');
+            });
+
+            dom.btnDinoWebHid.addEventListener('click', connectDinoHid);
+            dom.btnDinoLedToggle.addEventListener('click', toggleDinoLedHid);
+
+            dom.uvcBrightnessRange.addEventListener('input', async () => {
+                const val = Number(dom.uvcBrightnessRange.value);
+                dom.uvcBrightnessVal.textContent = String(val);
+                const track = state.stream?.getVideoTracks()[0];
+                if (track && typeof track.applyConstraints === 'function') {
+                    await track.applyConstraints({ advanced: [{ brightness: val }] }).catch(() => {});
+                }
+            });
+
+            dom.uvcExposureRange.addEventListener('input', async () => {
+                const val = Number(dom.uvcExposureRange.value);
+                dom.uvcExposureVal.textContent = String(val);
+                const track = state.stream?.getVideoTracks()[0];
+                if (track && typeof track.applyConstraints === 'function') {
+                    await track.applyConstraints({ advanced: [{ exposureCompensation: val }] }).catch(() => {});
+                }
+            });
+
+            dom.uvcWbSelect.addEventListener('change', async () => {
+                const mode = dom.uvcWbSelect.value;
+                const track = state.stream?.getVideoTracks()[0];
+                if (mode && track && typeof track.applyConstraints === 'function') {
+                    await track.applyConstraints({ advanced: [{ whiteBalanceMode: mode }] }).catch(() => {});
+                }
+            });
+
+            dom.optBrightnessRange.addEventListener('input', applyLiveOpticalEffects);
+            dom.optContrastRange.addEventListener('input', applyLiveOpticalEffects);
+            dom.optGlareRange.addEventListener('input', applyLiveOpticalEffects);
+
+            document.querySelectorAll('.dino-preset-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const preset = btn.dataset.dinoPreset;
+                    if (preset === 'brass') {
+                        dom.optBrightnessRange.value = '92';
+                        dom.optContrastRange.value = '130';
+                        dom.optGlareRange.value = '55';
+                    } else if (preset === 'steel') {
+                        dom.optBrightnessRange.value = '88';
+                        dom.optContrastRange.value = '140';
+                        dom.optGlareRange.value = '70';
+                    } else if (preset === 'low-glare') {
+                        dom.optBrightnessRange.value = '85';
+                        dom.optContrastRange.value = '120';
+                        dom.optGlareRange.value = '80';
+                    }
+                    applyLiveOpticalEffects();
+                    showToast(`Applicato preset ottico: ${btn.textContent.trim()}`, 'info');
+                });
+            });
+
+            dom.btnDinoReset.addEventListener('click', () => {
+                dom.optBrightnessRange.value = '100';
+                dom.optContrastRange.value = '100';
+                dom.optGlareRange.value = '0';
+                applyLiveOpticalEffects();
+                showToast('Impostazioni ottiche ripristinate.', 'info');
+            });
+
+            dom.btnDinoSendSerial.addEventListener('click', () => sendSerialLine('LED|AUTO'));
+
+            // Training & Dataset
+            dom.btnToggleCustomModel.addEventListener('click', toggleCustomModel);
+            dom.btnTrainingToggleModel.addEventListener('click', toggleCustomModel);
+
+            dom.btnCreateSet.addEventListener('click', () => {
+                const rawName = dom.newSetNameInput.value.trim();
+                if (!rawName) {
+                    showToast('Inserisci un nome per il nuovo set.', 'warning');
+                    return;
+                }
+                const newId = `set-${Date.now()}`;
+                const color = SET_PALETTE[state.trainingSets.length % SET_PALETTE.length];
+                state.trainingSets.push({ id: newId, name: rawName, color, samples: [] });
+                state.selectedSetId = newId;
+                dom.newSetNameInput.value = '';
+                updateQuickTargetLabel();
+                renderSetMarkers();
+                renderTrainingSets();
+                showToast(`Set "${rawName}" creato.`, 'success');
+            });
+
+            dom.btnLoadSampleSets.addEventListener('click', () => {
+                const presets = ['Cheddite', 'Baschieri & Pellagri', 'RC'];
+                let added = 0;
+                presets.forEach(name => {
+                    if (!state.trainingSets.some(s => s.name.toLowerCase() === name.toLowerCase())) {
+                        state.trainingSets.push({
+                            id: `set-${Date.now()}-${added}`,
+                            name,
+                            color: SET_PALETTE[state.trainingSets.length % SET_PALETTE.length],
+                            samples: []
+                        });
+                        added += 1;
+                    }
+                });
+                updateQuickTargetLabel();
+                renderSetMarkers();
+                renderTrainingSets();
+                showToast(added > 0 ? `Aggiunti ${added} set esempio.` : 'Set esempio già presenti.', 'info');
+            });
+
+            dom.btnExportDataset.addEventListener('click', exportDatasetJson);
+            dom.btnImportDataset.addEventListener('click', () => dom.datasetFileInput.click());
+            dom.datasetFileInput.addEventListener('change', async () => {
+                const file = dom.datasetFileInput.files && dom.datasetFileInput.files[0];
+                if (file) await importDatasetFromFile(file);
+                dom.datasetFileInput.value = '';
+            });
+
+            // Galleria & Selezione Main
+            dom.btnClearGallery.addEventListener('click', () => {
+                state.gallery = [];
+                renderGallery();
+            });
+            dom.btnSendSelectedArduino.addEventListener('click', () => sendBossoloToArduino());
+
+            // Console Seriale Arduino
+            dom.btnSerialConnect.addEventListener('click', connectSerialPort);
+            dom.btnSerialDisconnect.addEventListener('click', disconnectSerialPort);
+            dom.btnSerialClearLog.addEventListener('click', () => {
+                dom.serialLog.innerHTML = '';
+            });
+            dom.btnSerialSendCustom.addEventListener('click', async () => {
+                const txt = dom.serialCustomInput.value.trim();
+                if (!txt) return;
+                await sendSerialLine(txt);
+                dom.serialCustomInput.value = '';
+            });
+            dom.serialCustomInput.addEventListener('keydown', async e => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const txt = dom.serialCustomInput.value.trim();
+                    if (!txt) return;
+                    await sendSerialLine(txt);
+                    dom.serialCustomInput.value = '';
+                }
+            });
+
+            // Modal Sketch Arduino
+            dom.arduinoSketchCode.textContent = ARDUINO_LCD_SKETCH;
+            dom.btnOpenSketchModal.addEventListener('click', () => dom.sketchModal.classList.remove('hidden'));
+            dom.btnCloseSketchModal.addEventListener('click', () => dom.sketchModal.classList.add('hidden'));
+            dom.sketchModal.addEventListener('click', e => {
+                if (e.target === dom.sketchModal) dom.sketchModal.classList.add('hidden');
+            });
+            dom.btnCopySketch.addEventListener('click', () => {
+                try {
+                    const ta = document.createElement('textarea');
+                    ta.value = ARDUINO_LCD_SKETCH;
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    ta.remove();
+                    showToast('Sketch Arduino copiato negli appunti.', 'success');
+                } catch {
+                    showToast('Impossibile copiare automaticamente lo sketch.', 'warning');
+                }
+            });
+        }
+
+        // =========================================================================
+        // AVVIO APPLICAZIONE
+        // =========================================================================
+        window.addEventListener('DOMContentLoaded', async () => {
+            state.selectedSetId = state.trainingSets[0]?.id || null;
+            dom.mainCameraSlot.appendChild(dom.cameraModule);
+
+            bindEvents();
+            checkSerialContextSecurity();
+            updateModelButtonsUI();
+            updateQuickTargetLabel();
+            renderSetMarkers();
+            renderTrainingSets();
+            renderGallery();
+            applyLiveOpticalEffects();
+
+            await startCamera();
+            initAiModels();
+        });
+    </script>
+</body>
+</html>
